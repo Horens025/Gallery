@@ -106,6 +106,7 @@ fun FloatingDock(
     onMoveSelected: (() -> Unit)? = null,
     onCopySelected: (() -> Unit)? = null,
     onDetailsSelected: (() -> Unit)? = null,
+    canTriggerDelete: () -> Boolean = { true },
     modifier: Modifier = Modifier,
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -225,11 +226,11 @@ fun FloatingDock(
                     targetState = selectionMode,
                     transitionSpec = {
                         if (reducedMotion) {
-                            fadeIn(GallerySprings.resolve(true, RustTuning.SNAP.spec())) togetherWith
-                                fadeOut(GallerySprings.resolve(true, RustTuning.SNAP.spec()))
+                            androidx.compose.animation.EnterTransition.None togetherWith
+                                androidx.compose.animation.ExitTransition.None
                         } else {
-                            (fadeIn(RustTuning.SNAP.spec()) + scaleIn(initialScale = 0.94f, animationSpec = RustTuning.SMOOTH.spec())) togetherWith
-                                (fadeOut(RustTuning.SNAP.spec()) + scaleOut(targetScale = 0.94f, animationSpec = RustTuning.SNAP.spec()))
+                            fadeIn(androidx.compose.animation.core.tween(durationMillis = 120, delayMillis = 85)) togetherWith
+                                fadeOut(androidx.compose.animation.core.tween(durationMillis = 80))
                         }
                     },
                     modifier = Modifier
@@ -264,7 +265,11 @@ fun FloatingDock(
                                 icon = GalleryIcons.Delete,
                                 label = "Delete",
                                 tint = deleteTint,
-                                onClick = { onDeleteSelected?.invoke() },
+                                onClick = {
+                                    if (canTriggerDelete()) {
+                                        onDeleteSelected?.invoke()
+                                    }
+                                },
                                 modifier = Modifier.weight(1f),
                             )
                             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {

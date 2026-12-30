@@ -100,14 +100,17 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Size
 import com.gallery.app.core.designsystem.GalleryTheme
+import com.gallery.app.core.designsystem.GlassMaterial
 import com.gallery.app.core.designsystem.LocalIsDarkTheme
 import com.gallery.app.core.designsystem.LocalRefractiveBackdrop
+import com.gallery.app.core.designsystem.LocalSurface
 import com.gallery.app.core.designsystem.RefractiveBackdropState
 import com.gallery.app.core.designsystem.RustGlassBackdrop
 import com.gallery.app.core.designsystem.RustGlassSettings
 import com.gallery.app.core.designsystem.RustGlassSettingsStore
-import com.gallery.app.core.designsystem.liquidGlass
+import com.gallery.app.core.designsystem.RustGlassSurface
 import com.gallery.app.core.designsystem.rememberIsDarkTheme
+import com.gallery.app.core.designsystem.rustGlass
 import com.gallery.app.core.icons.GalleryIcons
 import com.gallery.app.core.motion.GallerySprings
 import com.gallery.app.core.motion.LocalReducedMotion
@@ -268,6 +271,8 @@ private fun GalleryRoot(
     var activeDestination by remember { mutableStateOf(GalleryDestination.TIMELINE) }
     var activeCollection by remember { mutableStateOf<CollectionSummary?>(null) }
     var albumSelectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var dragSelectActive by remember { mutableStateOf(false) }
+    var lastDragSelectEndMs by remember { mutableStateOf(0L) }
     var viewerState by remember { mutableStateOf<ActiveViewerState?>(null) }
     var editingItem by remember { mutableStateOf<MediaItem?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
@@ -706,6 +711,12 @@ private fun GalleryRoot(
                                 }
                                 thumbnailCoords[id] = coords
                             },
+                            onDragSelectActiveChange = { active ->
+                                dragSelectActive = active
+                                if (!active) {
+                                    lastDragSelectEndMs = android.os.SystemClock.uptimeMillis()
+                                }
+                            },
                             videoAutoplayEnabled = activeDestination == GalleryDestination.TIMELINE &&
                                 pagerState.settledPage == 0 &&
                                 !pagerState.isScrollInProgress &&
@@ -767,34 +778,42 @@ private fun GalleryRoot(
                                 )
                             }
                             Column(modifier = Modifier.fillMaxSize().padding(top = headerContentHeight)) {
-                                // Hide back/count row during selection so photos get maximum vertical space
-                                AnimatedVisibility(
-                                    visible = !albumInSelection,
-                                    enter = fadeIn(GallerySprings.resolve(reducedMotion, RustTuning.SNAP.spec())),
-                                    exit = fadeOut(GallerySprings.resolve(reducedMotion, RustTuning.SNAP.spec())),
+                                // Keep fixed vertical space so entering selection inside an album never jumps the grid
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                                        .graphicsLayer { alpha = if (albumInSelection) 0f else 1f },
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
+                                    val isDarkAlbum = rememberIsDarkTheme()
+                                    val albumGlassSurface = RustGlassSurface.glass(if (isDarkAlbum) 1f else 0f)
+                                    CompositionLocalProvider(LocalSurface provides albumGlassSurface) {
                                         Box(
                                             modifier = Modifier
-                                                .size(38.dp)
-                                                .liquidGlass(CircleShape, isDark = rememberIsDarkTheme(), elevation = 6.dp)
-                                                .clickable { activeCollection = null },
+                                                .size(44.dp)
+                                                .rustGlass(
+                                                    shape = CircleShape,
+                                                    material = GlassMaterial.REGULAR,
+                                                    isDark = isDarkAlbum,
+                                                )
+                                                .clickable(enabled = !albumInSelection) { activeCollection = null },
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            Icon(GalleryIcons.ArrowBack, contentDescription = "Back", modifier = Modifier.size(18.dp))
+                                            Icon(
+                                                GalleryIcons.ArrowBack,
+                                                contentDescription = "Back",
+                                                tint = albumGlassSurface.textColor,
+                                                modifier = Modifier.size(20.dp),
+                                            )
                                         }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Text(
-                                            text = "${activeAlbumItems.size} items",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
                                     }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = "${activeAlbumItems.size} items",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                                 TimelineMediaSurface(
                                     uiState = albumUiState,
@@ -828,6 +847,12 @@ private fun GalleryRoot(
                                 }
                                 thumbnailCoords[id] = coords
                             },
+                                    onDragSelectActiveChange = { active ->
+                                        dragSelectActive = active
+                                        if (!active) {
+                                            lastDragSelectEndMs = android.os.SystemClock.uptimeMillis()
+                                        }
+                                    },
                                     videoAutoplayEnabled = activeCollection != null &&
                                         viewerState == null &&
                                         editingItem == null &&
@@ -1004,6 +1029,9 @@ private fun GalleryRoot(
             onDetailsSelected = {
                 val items = currentSelectedItems()
                 if (items.isNotEmpty()) detailsDialogItems = items
+            },
+            canTriggerDelete = {
+                !dragSelectActive && (android.os.SystemClock.uptimeMillis() - lastDragSelectEndMs) > 450L
             },
             onSelect = { dest ->
                 if (!showDock || effectiveSelectionMode) return@FloatingDock

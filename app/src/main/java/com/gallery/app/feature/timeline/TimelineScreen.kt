@@ -134,6 +134,7 @@ fun TimelineScreen(
     onRangeSelection: (anchorIndex: Int, currentIndex: Int, baseSelection: Set<Long>, select: Boolean) -> Unit,
     onToggleGroupSelection: (List<Long>) -> Unit = {},
     onTileCoordsUpdated: (mediaId: Long, coords: LayoutCoordinates) -> Unit = { _, _ -> },
+    onDragSelectActiveChange: (Boolean) -> Unit = {},
     videoAutoplayEnabled: Boolean = true,
     gridState: LazyGridState = rememberLazyGridState(),
     listState: LazyListState = rememberLazyListState(),
@@ -192,6 +193,7 @@ fun TimelineScreen(
                             onRangeSelection = onRangeSelection,
                             onToggleGroupSelection = onToggleGroupSelection,
                             onTileCoordsUpdated = onTileCoordsUpdated,
+                            onDragSelectActiveChange = onDragSelectActiveChange,
                             videoAutoplayEnabled = videoAutoplayEnabled,
                             gridState = gridState,
                             listState = listState,
@@ -214,6 +216,7 @@ fun TimelineMediaSurface(
     onRangeSelection: (anchorIndex: Int, currentIndex: Int, baseSelection: Set<Long>, select: Boolean) -> Unit,
     onToggleGroupSelection: (List<Long>) -> Unit = {},
     onTileCoordsUpdated: (mediaId: Long, coords: LayoutCoordinates) -> Unit,
+    onDragSelectActiveChange: (Boolean) -> Unit = {},
     videoAutoplayEnabled: Boolean,
     gridState: LazyGridState,
     listState: LazyListState,
@@ -274,6 +277,7 @@ fun TimelineMediaSurface(
     val latestEntries by rememberUpdatedState(uiState.entries)
     val latestSelectedIds by rememberUpdatedState(uiState.selectedIds)
     val latestOnRangeSelection by rememberUpdatedState(onRangeSelection)
+    val latestOnDragSelectActiveChange by rememberUpdatedState(onDragSelectActiveChange)
 
     // Edge auto-scroll while dragging near top or bottom of viewport
     LaunchedEffect(dragSelectActive) {
@@ -484,24 +488,33 @@ fun TimelineMediaSurface(
             // Drag-to-range-select gesture once active via long-press
             .pointerInput(dragSelectActive) {
                 if (!dragSelectActive) return@pointerInput
-                awaitEachGesture {
-                    while (true) {
-                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull() ?: break
-                        if (!change.pressed) {
-                            dragSelectActive = false
-                            break
+                try {
+                    awaitEachGesture {
+                        while (true) {
+                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                            if (event.changes.none { it.pressed }) {
+                                for (i in event.changes.indices) event.changes[i].consume()
+                                dragSelectActive = false
+                                latestOnDragSelectActiveChange(false)
+                                break
+                            }
+                            val change = event.changes.firstOrNull { it.pressed } ?: break
+                            val rootPos = Offset(
+                                x = containerBounds.left + change.position.x,
+                                y = containerBounds.top + change.position.y,
+                            )
+                            dragPointerRootY = rootPos.y
+                            val hitIndex = findTileIndexAt(tileCoords, rootPos)
+                            if (hitIndex != null && dragAnchorIndex >= 0) {
+                                latestOnRangeSelection(dragAnchorIndex, hitIndex, dragBaseSelection, dragSelectMode)
+                            }
+                            change.consume()
                         }
-                        val rootPos = Offset(
-                            x = containerBounds.left + change.position.x,
-                            y = containerBounds.top + change.position.y,
-                        )
-                        dragPointerRootY = rootPos.y
-                        val hitIndex = findTileIndexAt(tileCoords, rootPos)
-                        if (hitIndex != null && dragAnchorIndex >= 0) {
-                            latestOnRangeSelection(dragAnchorIndex, hitIndex, dragBaseSelection, dragSelectMode)
-                        }
-                        change.consume()
+                    }
+                } finally {
+                    if (dragSelectActive) {
+                        dragSelectActive = false
+                        latestOnDragSelectActiveChange(false)
                     }
                 }
             },
@@ -527,6 +540,7 @@ fun TimelineMediaSurface(
                 dragBaseSelection = latestSelectedIds
                 dragAnchorIndex = flatIndex
                 dragSelectActive = true
+                latestOnDragSelectActiveChange(true)
                 latestOnRangeSelection(flatIndex, flatIndex, latestSelectedIds, dragSelectMode)
             }
         }
@@ -857,10 +871,11 @@ private fun MediaGridTile(
                 .graphicsLayer {
                     scaleX = imageScale
                     scaleY = imageScale
-                }
-                .then(
-                    if (cornerDp > 0.dp) Modifier.clip(RoundedCornerShape(cornerDp)) else Modifier,
-                ),
+                    if (cornerDp > 0.dp) {
+                        shape = RoundedCornerShape(cornerDp)
+                        clip = true
+                    }
+                },
         ) {
             AsyncImage(
                 model = imageRequest,
@@ -905,6 +920,7 @@ private fun MediaGridTile(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(GalleryPalette.SelectionScrim)
+                        .padding(0.5.dp)
                         .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(cornerDp)),
                 )
             }

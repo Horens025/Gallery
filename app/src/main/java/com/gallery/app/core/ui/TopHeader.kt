@@ -120,97 +120,89 @@ fun TimelineTopHeader(
             .statusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        AnimatedContent(
-            targetState = selectionMode,
-            transitionSpec = {
-                if (reducedMotion) {
-                    fadeIn(GallerySprings.resolve(true, GallerySprings.standard())) togetherWith
-                        fadeOut(GallerySprings.resolve(true, GallerySprings.standard()))
-                } else {
-                    (fadeIn(GallerySprings.standard()) + scaleIn(initialScale = 0.94f, animationSpec = GallerySprings.standard())) togetherWith
-                        (fadeOut(GallerySprings.standard()) + scaleOut(targetScale = 0.94f, animationSpec = GallerySprings.standard()))
-                }
-            },
-            label = "top_header_mode",
-        ) { inSelection ->
-            if (inSelection) {
-                // Selection mode: show "N selected" on the left and "Select all" pill on the top right (no 3-dots menu).
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "$selectedCount selected",
-                        style = MaterialTheme.typography.displaySmall.copy(fontSize = 26.sp, lineHeight = 30.sp),
-                        color = LocalSurface.current.textColor,
-                        modifier = Modifier.weight(1f),
-                    )
-                    val selectAllGlow = rememberPressGlowState()
-                    val selectAllInteraction = remember { MutableInteractionSource() }
-                    val haptic = LocalHapticFeedback.current
-                    CompositionLocalProvider(LocalSurface provides glassSurface) {
-                        Row(
-                            modifier = Modifier
-                                .height(40.dp)
-                                .trackPressGlow(selectAllGlow)
-                                .rustGlass(
-                                    shape = CapsuleSquircle,
-                                    material = GlassMaterial.REGULAR,
-                                    isDark = isDark,
-                                    pressGlow = selectAllGlow,
-                                    elevationOverride = 8.dp,
-                                )
-                                .galleryScaleFeedback(interactionSource = selectAllInteraction, pressedScale = 1.04f)
-                                .clickable(
-                                    interactionSource = selectAllInteraction,
-                                    indication = null,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        if (allSelected) onClearSelection() else onSelectAll()
-                                    },
-                                )
-                                .padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = if (allSelected) GalleryIcons.Close else GalleryIcons.SelectAll,
-                                contentDescription = if (allSelected) "Deselect all" else "Select all",
-                                tint = glassSurface.textColor,
-                                modifier = Modifier.size(18.dp),
+        if (selectionMode) {
+            // Selection mode: show "N selected" on the left and "Select all" pill on the top right (no overlap).
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "$selectedCount selected",
+                    style = MaterialTheme.typography.displaySmall.copy(fontSize = 26.sp, lineHeight = 30.sp),
+                    color = LocalSurface.current.textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                val selectAllGlow = rememberPressGlowState()
+                val selectAllInteraction = remember { MutableInteractionSource() }
+                val haptic = LocalHapticFeedback.current
+                CompositionLocalProvider(LocalSurface provides glassSurface) {
+                    Row(
+                        modifier = Modifier
+                            .height(40.dp)
+                            .trackPressGlow(selectAllGlow)
+                            .rustGlass(
+                                shape = CapsuleSquircle,
+                                material = GlassMaterial.REGULAR,
+                                isDark = isDark,
+                                pressGlow = selectAllGlow,
+                                elevationOverride = 8.dp,
                             )
-                            Text(
-                                text = if (allSelected) "Deselect all" else "Select all",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = glassSurface.textColor,
+                            .galleryScaleFeedback(interactionSource = selectAllInteraction, pressedScale = 1.04f)
+                            .clickable(
+                                interactionSource = selectAllInteraction,
+                                indication = null,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (allSelected) onClearSelection() else onSelectAll()
+                                },
                             )
-                        }
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp, lineHeight = 32.sp),
-                            color = LocalSurface.current.textColor,
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (allSelected) GalleryIcons.Close else GalleryIcons.SelectAll,
+                            contentDescription = if (allSelected) "Deselect all" else "Select all",
+                            tint = glassSurface.textColor,
+                            modifier = Modifier.size(18.dp),
                         )
-                        if (itemCount > 0) {
-                            Text(
-                                text = "$itemCount items",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = LocalSurface.current.secondaryColor,
-                            )
-                        }
+                        Text(
+                            text = if (allSelected) "Deselect all" else "Select all",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = glassSurface.textColor,
+                        )
                     }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp, lineHeight = 32.sp),
+                        color = LocalSurface.current.textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (itemCount > 0) {
+                        Text(
+                            text = "$itemCount items",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = LocalSurface.current.secondaryColor,
+                            maxLines = 1,
+                        )
+                    }
+                }
 
                     // Single 3-dots overflow menu on `REGULAR` glass (`NAV_ITEM = 44dp`) to prevent misclicks
                     val groupGlow = rememberPressGlowState()
@@ -375,7 +367,6 @@ fun TimelineTopHeader(
                     }
                 }
             }
-        }
     }
 }
 
