@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -144,14 +145,30 @@ fun FloatingDock(
     val searchGlow = rememberPressGlowState()
 
     val targetFraction = if (isDragging) dragFraction else selectedIndex.toFloat()
-    val animatedFraction by animateFloatAsState(
+    var prevFraction by remember { mutableFloatStateOf(targetFraction) }
+    val movingRight = targetFraction >= prevFraction
+    androidx.compose.runtime.LaunchedEffect(targetFraction) { prevFraction = targetFraction }
+
+    val leadingFraction by animateFloatAsState(
         targetValue = targetFraction,
         animationSpec = GallerySprings.resolve(
             reducedMotion,
-            if (isDragging) RustTuning.FOLLOW.spec() else RustTuning.TRAVEL.spec(),
+            if (isDragging) RustTuning.FOLLOW.spec() else spring(dampingRatio = 0.82f, stiffness = 430f),
         ),
-        label = "tab_blob_pos",
+        label = "tab_blob_lead",
     )
+    val trailingFraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = GallerySprings.resolve(
+            reducedMotion,
+            if (isDragging) RustTuning.FOLLOW.spec() else spring(dampingRatio = 0.82f, stiffness = 280f),
+        ),
+        label = "tab_blob_trail",
+    )
+    val leftFrac = if (movingRight) trailingFraction else leadingFraction
+    val rightFrac = if (movingRight) leadingFraction else trailingFraction
+    val animatedFraction = (leftFrac + rightFrac) * 0.5f
+    val stretchDelta = abs(rightFrac - leftFrac).coerceIn(0f, 0.85f)
     val blobLift by animateFloatAsState(
         targetValue = if (isDragging) 1f else 0f,
         animationSpec = GallerySprings.resolve(reducedMotion, RustTuning.PRESS.spec()),
@@ -345,8 +362,8 @@ fun FloatingDock(
                         },
                 ) {
                     val slotW = maxWidth / destinations.size
-                    val stretchX = 1f + blobLift * 0.12f + (abs(dragVelocity) * 0.0012f).coerceAtMost(0.14f)
-                    val stretchY = 1f + blobLift * 0.18f - (abs(dragVelocity) * 0.0006f).coerceAtMost(0.06f)
+                    val stretchX = (1f + blobLift * 0.12f + stretchDelta * 0.42f + (abs(dragVelocity) * 0.0012f)).coerceAtMost(1.42f)
+                    val stretchY = (1f + blobLift * 0.18f - stretchDelta * 0.08f - (abs(dragVelocity) * 0.0006f)).coerceAtLeast(0.88f)
 
                     // Resting pill shade (`PILL = (0.083, 0.50)`) or lifted clear `BLOB` lens
                     val pillColor = if (isDark) {

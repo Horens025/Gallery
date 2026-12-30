@@ -110,6 +110,7 @@ import com.gallery.app.core.icons.GalleryIcons
 import com.gallery.app.core.motion.GallerySprings
 import com.gallery.app.core.motion.LocalReducedMotion
 import com.gallery.app.core.motion.RustTuning
+import com.gallery.app.core.motion.dampedRubberBandOverscroll
 import com.gallery.app.core.motion.galleryPressScale
 import com.gallery.app.core.ui.FastScrollbar
 import com.gallery.app.core.ui.RustButtonKind
@@ -548,7 +549,7 @@ fun TimelineMediaSurface(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(top = topContentPadding, bottom = bottomDockClearance),
-                modifier = contentModifier,
+                modifier = contentModifier.dampedRubberBandOverscroll(),
             ) {
                 items(
                     count = uiState.entries.size,
@@ -620,7 +621,7 @@ fun TimelineMediaSurface(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(top = topContentPadding, bottom = bottomDockClearance),
-                modifier = contentModifier,
+                modifier = contentModifier.dampedRubberBandOverscroll(),
             ) {
                 items(
                     count = uiState.entries.size,

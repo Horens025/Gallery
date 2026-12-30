@@ -64,6 +64,7 @@ import com.gallery.app.core.designsystem.RustGlassSurface
 import com.gallery.app.core.designsystem.rustGlass
 import com.gallery.app.core.designsystem.squircle
 import com.gallery.app.core.icons.GalleryIcons
+import com.gallery.app.core.motion.dampedRubberBandOverscroll
 import com.gallery.app.core.motion.galleryScaleFeedback
 import com.gallery.app.core.ui.RustButtonKind
 import com.gallery.app.core.ui.RustButtonSize
@@ -104,7 +105,7 @@ fun CollectionsScreen(
 
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().dampedRubberBandOverscroll(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topContentPadding + 8.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {

@@ -1,8 +1,10 @@
 package com.gallery.app.core.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -340,20 +342,34 @@ fun RustGlassToggle(
         label = "toggle_track",
     )
     val thumbW by animateDpAsState(
-        targetValue = if (isHeld) 50.8.dp else 36.dp,
+        targetValue = if (isHeld) 46.dp else 36.dp,
         animationSpec = GallerySprings.resolve(reducedMotion, RustTuning.PRESS.spec()),
         label = "toggle_w",
     )
     val thumbH by animateDpAsState(
-        targetValue = if (isHeld) 33.8.dp else 23.dp,
+        targetValue = if (isHeld) 31.dp else 23.dp,
         animationSpec = GallerySprings.resolve(reducedMotion, RustTuning.PRESS.spec()),
         label = "toggle_h",
     )
-    val thumbCenterX by animateDpAsState(
-        targetValue = if (checked) 40.dp else 20.dp,
-        animationSpec = GallerySprings.resolve(reducedMotion, RustTuning.TRAVEL.spec()),
-        label = "toggle_x",
-    )
+    // Velocity-driven stretch (1.33x-1.87x) landing with a bounce
+    val thumbCenterX = remember { androidx.compose.runtime.mutableStateOf(Animatable(if (checked) 40f else 20f)) }.value
+    androidx.compose.runtime.LaunchedEffect(checked, reducedMotion) {
+        val target = if (checked) 40f else 20f
+        if (reducedMotion) {
+            thumbCenterX.snapTo(target)
+        } else {
+            thumbCenterX.animateTo(
+                targetValue = target,
+                animationSpec = spring(dampingRatio = 0.56f, stiffness = 340f),
+            )
+        }
+    }
+    val velStretch = if (reducedMotion) {
+        1f
+    } else {
+        val v = kotlin.math.abs(thumbCenterX.velocity)
+        if (v > 8f) (1.33f + (v / 320f).coerceIn(0f, 0.54f)).coerceIn(1.33f, 1.87f) else 1f
+    }
 
     Box(
         modifier = modifier
@@ -381,9 +397,13 @@ fun RustGlassToggle(
         )
         Box(
             modifier = Modifier
-                .offset(x = thumbCenterX - thumbW / 2)
+                .offset(x = thumbCenterX.value.dp - thumbW / 2)
                 .width(thumbW)
                 .height(thumbH)
+                .graphicsLayer {
+                    scaleX = velStretch
+                    scaleY = if (velStretch > 1f) (1f / kotlin.math.sqrt(velStretch)).coerceAtLeast(0.75f) else 1f
+                }
                 .then(
                     if (isHeld) {
                         Modifier.rustGlass(CapsuleSquircle, GlassMaterial.LENS, isDark = isDark)
@@ -427,10 +447,25 @@ fun RustGlassSegmented(
             .padding(2.dp),
     ) {
         val segW = maxWidth / labels.size
-        val thumbOffset by animateDpAsState(
+        var prevIndex by remember { mutableStateOf(safeIndex) }
+        val movingRight = safeIndex >= prevIndex
+        androidx.compose.runtime.LaunchedEffect(safeIndex) { prevIndex = safeIndex }
+
+        val leftEdge by animateDpAsState(
             targetValue = segW * safeIndex,
-            animationSpec = GallerySprings.resolve(reducedMotion, RustTuning.TRAVEL.spec()),
-            label = "seg_offset",
+            animationSpec = GallerySprings.resolve(
+                reducedMotion,
+                spring(dampingRatio = 0.82f, stiffness = if (!movingRight) 430f else 280f),
+            ),
+            label = "seg_left",
+        )
+        val rightEdge by animateDpAsState(
+            targetValue = segW * (safeIndex + 1),
+            animationSpec = GallerySprings.resolve(
+                reducedMotion,
+                spring(dampingRatio = 0.82f, stiffness = if (movingRight) 430f else 280f),
+            ),
+            label = "seg_right",
         )
         val liftScale by animateFloatAsState(
             targetValue = if (isHeld) 1.06f else 1f,
@@ -440,8 +475,8 @@ fun RustGlassSegmented(
 
         Box(
             modifier = Modifier
-                .offset(x = thumbOffset)
-                .width(segW)
+                .offset(x = minOf(leftEdge, rightEdge))
+                .width((maxOf(leftEdge, rightEdge) - minOf(leftEdge, rightEdge)).coerceAtLeast(segW * 0.6f))
                 .fillMaxHeight()
                 .graphicsLayer {
                     scaleX = liftScale

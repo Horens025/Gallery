@@ -6,7 +6,15 @@ import android.graphics.BitmapShader
 import android.graphics.Shader
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -480,7 +488,25 @@ fun EditorScreen(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            when (activeTab) {
+            val reducedMotion = LocalReducedMotion.current
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(GallerySprings.resolve(true, RustTuning.SNAP.spec())) togetherWith
+                            fadeOut(GallerySprings.resolve(true, RustTuning.SNAP.spec()))
+                    } else {
+                        val forward = targetState.ordinal >= initialState.ordinal
+                        (slideInHorizontally(spring(dampingRatio = 0.86f, stiffness = 420f)) { w -> if (forward) w / 4 else -w / 4 } +
+                            fadeIn(RustTuning.SNAP.spec())) togetherWith
+                            (slideOutHorizontally(RustTuning.SNAP.spec()) { w -> if (forward) -w / 5 else w / 5 } +
+                                fadeOut(RustTuning.SNAP.spec()))
+                    }
+                },
+                label = "editor_tab_content",
+            ) { tab ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            when (tab) {
                 EditorTab.CROP -> {
                     val orientedSwap = state.rotationQuarterTurns % 2 != 0
                     val imgW = if (orientedSwap) item.height.coerceAtLeast(1) else item.width.coerceAtLeast(1)
@@ -559,16 +585,39 @@ fun EditorScreen(
                     val displayValue = (value * 100f).roundToInt()
                     val formattedValue = if (displayValue > 0) "+$displayValue" else "$displayValue"
                     val isModified = abs(value) > 0.005f
+                    var adjustTiltTarget by remember { mutableStateOf(0f) }
+                    val adjustTooltipTilt by animateFloatAsState(
+                        targetValue = adjustTiltTarget,
+                        animationSpec = GallerySprings.resolve(LocalReducedMotion.current, spring(dampingRatio = 0.65f, stiffness = 420f)),
+                        label = "adjust_tooltip_tilt",
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "${activeAdjust.label}: $formattedValue",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = activeAdjust.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .graphicsLayer {
+                                        rotationZ = adjustTooltipTilt
+                                    }
+                                    .clip(CircleShape)
+                                    .background(if (isModified) GalleryPalette.DarkAccent.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.12f))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = formattedValue,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (isModified) GalleryPalette.DarkAccent else Color.White,
+                                )
+                            }
+                        }
                         TextButton(
                             enabled = isModified,
                             onClick = {
@@ -591,6 +640,8 @@ fun EditorScreen(
                     Slider(
                         value = value,
                         onValueChange = { v ->
+                            val delta = v - value
+                            adjustTiltTarget = (-delta * 380f).coerceIn(-24f, 24f)
                             state = when (activeAdjust) {
                                 AdjustField.BRIGHTNESS -> state.copy(brightness = v)
                                 AdjustField.CONTRAST -> state.copy(contrast = v)
@@ -599,6 +650,7 @@ fun EditorScreen(
                                 AdjustField.VIGNETTE -> state.copy(vignette = v)
                             }
                         },
+                        onValueChangeFinished = { adjustTiltTarget = 0f },
                         valueRange = activeAdjust.range,
                         colors = SliderDefaults.colors(
                             thumbColor = GalleryPalette.DarkAccent,
@@ -788,6 +840,8 @@ fun EditorScreen(
                         }
                     }
                 }
+            }
+            }
             }
 
             // Bottom tool tab switcher with icons and sliding highlight
@@ -1106,6 +1160,10 @@ private fun EditorTabBar(
 ) {
     val reducedMotion = LocalReducedMotion.current
     val selectedIdx = tabs.indexOf(selectedTab).coerceAtLeast(0)
+    var prevIdx by remember { mutableStateOf(selectedIdx) }
+    val movingRight = selectedIdx >= prevIdx
+    androidx.compose.runtime.LaunchedEffect(selectedIdx) { prevIdx = selectedIdx }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
@@ -1115,15 +1173,26 @@ private fun EditorTabBar(
             .padding(3.dp),
     ) {
         val tabW = maxWidth / tabs.size
-        val pillOffset by animateDpAsState(
+        val leftEdge by animateDpAsState(
             targetValue = tabW * selectedIdx,
-            animationSpec = GallerySprings.resolve(reducedMotion, RustTuning.TRAVEL.spec()),
-            label = "editor_tab_offset",
+            animationSpec = GallerySprings.resolve(
+                reducedMotion,
+                spring(dampingRatio = 0.82f, stiffness = if (!movingRight) 430f else 280f),
+            ),
+            label = "editor_tab_left",
+        )
+        val rightEdge by animateDpAsState(
+            targetValue = tabW * (selectedIdx + 1),
+            animationSpec = GallerySprings.resolve(
+                reducedMotion,
+                spring(dampingRatio = 0.82f, stiffness = if (movingRight) 430f else 280f),
+            ),
+            label = "editor_tab_right",
         )
         Box(
             modifier = Modifier
-                .offset(x = pillOffset)
-                .width(tabW)
+                .offset(x = minOf(leftEdge, rightEdge))
+                .width((maxOf(leftEdge, rightEdge) - minOf(leftEdge, rightEdge)).coerceAtLeast(tabW * 0.6f))
                 .fillMaxHeight()
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.18f)),
