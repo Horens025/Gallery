@@ -113,6 +113,7 @@ import com.gallery.app.core.icons.GalleryIcons
 import com.gallery.app.core.motion.GallerySprings
 import com.gallery.app.core.motion.LocalReducedMotion
 import com.gallery.app.core.motion.RustTuning
+import com.gallery.app.core.motion.dampedRubberBandOverscroll
 import com.gallery.app.core.motion.galleryPressScale
 import com.gallery.app.core.ui.FastScrollbar
 import com.gallery.app.core.ui.RustButtonKind
@@ -136,6 +137,7 @@ fun TimelineScreen(
     onRangeSelection: (anchorIndex: Int, currentIndex: Int, baseSelection: Set<Long>, select: Boolean) -> Unit,
     onToggleGroupSelection: (List<Long>) -> Unit = {},
     onTileCoordsUpdated: (mediaId: Long, coords: LayoutCoordinates) -> Unit = { _, _ -> },
+    onDragSelectActiveChange: (Boolean) -> Unit = {},
     videoAutoplayEnabled: Boolean = true,
     gridState: LazyGridState = rememberLazyGridState(),
     listState: LazyListState = rememberLazyListState(),
@@ -194,6 +196,7 @@ fun TimelineScreen(
                             onRangeSelection = onRangeSelection,
                             onToggleGroupSelection = onToggleGroupSelection,
                             onTileCoordsUpdated = onTileCoordsUpdated,
+                            onDragSelectActiveChange = onDragSelectActiveChange,
                             videoAutoplayEnabled = videoAutoplayEnabled,
                             gridState = gridState,
                             listState = listState,
@@ -216,11 +219,12 @@ fun TimelineMediaSurface(
     onRangeSelection: (anchorIndex: Int, currentIndex: Int, baseSelection: Set<Long>, select: Boolean) -> Unit,
     onToggleGroupSelection: (List<Long>) -> Unit = {},
     onTileCoordsUpdated: (mediaId: Long, coords: LayoutCoordinates) -> Unit,
+    onDragSelectActiveChange: (Boolean) -> Unit = {},
     videoAutoplayEnabled: Boolean,
     gridState: LazyGridState,
     listState: LazyListState,
     topContentPadding: Dp = 0.dp,
-    bottomContentPadding: Dp = 104.dp,
+    bottomContentPadding: Dp = 128.dp,
     modifier: Modifier = Modifier,
 ) {
     val reducedMotion = LocalReducedMotion.current
@@ -276,6 +280,7 @@ fun TimelineMediaSurface(
     val latestEntries by rememberUpdatedState(uiState.entries)
     val latestSelectedIds by rememberUpdatedState(uiState.selectedIds)
     val latestOnRangeSelection by rememberUpdatedState(onRangeSelection)
+    val latestOnDragSelectActiveChange by rememberUpdatedState(onDragSelectActiveChange)
 
     // Edge auto-scroll while dragging near top or bottom of viewport
     LaunchedEffect(dragSelectActive) {
@@ -486,24 +491,33 @@ fun TimelineMediaSurface(
             // Drag-to-range-select gesture once active via long-press
             .pointerInput(dragSelectActive) {
                 if (!dragSelectActive) return@pointerInput
-                awaitEachGesture {
-                    while (true) {
-                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull() ?: break
-                        if (!change.pressed) {
-                            dragSelectActive = false
-                            break
+                try {
+                    awaitEachGesture {
+                        while (true) {
+                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                            if (event.changes.none { it.pressed }) {
+                                for (i in event.changes.indices) event.changes[i].consume()
+                                dragSelectActive = false
+                                latestOnDragSelectActiveChange(false)
+                                break
+                            }
+                            val change = event.changes.firstOrNull { it.pressed } ?: break
+                            val rootPos = Offset(
+                                x = containerBounds.left + change.position.x,
+                                y = containerBounds.top + change.position.y,
+                            )
+                            dragPointerRootY = rootPos.y
+                            val hitIndex = findTileIndexAt(tileCoords, rootPos)
+                            if (hitIndex != null && dragAnchorIndex >= 0) {
+                                latestOnRangeSelection(dragAnchorIndex, hitIndex, dragBaseSelection, dragSelectMode)
+                            }
+                            change.consume()
                         }
-                        val rootPos = Offset(
-                            x = containerBounds.left + change.position.x,
-                            y = containerBounds.top + change.position.y,
-                        )
-                        dragPointerRootY = rootPos.y
-                        val hitIndex = findTileIndexAt(tileCoords, rootPos)
-                        if (hitIndex != null && dragAnchorIndex >= 0) {
-                            latestOnRangeSelection(dragAnchorIndex, hitIndex, dragBaseSelection, dragSelectMode)
-                        }
-                        change.consume()
+                    }
+                } finally {
+                    if (dragSelectActive) {
+                        dragSelectActive = false
+                        latestOnDragSelectActiveChange(false)
                     }
                 }
             },
@@ -529,6 +543,7 @@ fun TimelineMediaSurface(
                 dragBaseSelection = latestSelectedIds
                 dragAnchorIndex = flatIndex
                 dragSelectActive = true
+                latestOnDragSelectActiveChange(true)
                 latestOnRangeSelection(flatIndex, flatIndex, latestSelectedIds, dragSelectMode)
             }
         }
@@ -551,7 +566,7 @@ fun TimelineMediaSurface(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(top = topContentPadding, bottom = bottomDockClearance),
-                modifier = contentModifier,
+                modifier = contentModifier.dampedRubberBandOverscroll(),
             ) {
                 items(
                     count = uiState.entries.size,
@@ -623,7 +638,7 @@ fun TimelineMediaSurface(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(top = topContentPadding, bottom = bottomDockClearance),
-                modifier = contentModifier,
+                modifier = contentModifier.dampedRubberBandOverscroll(),
             ) {
                 items(
                     count = uiState.entries.size,
@@ -753,32 +768,16 @@ private fun DateSectionHeader(
         )
         if (showSelectAll && itemIds.isNotEmpty()) {
             Spacer(modifier = Modifier.width(8.dp))
-            Surface(
-                shape = CircleShape,
-                color = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
+            Text(
+                text = if (allSelected) "Deselect" else "Select",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .clickable(onClick = onToggleSelectGroup),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = if (allSelected) GalleryIcons.Check else GalleryIcons.SelectAll,
-                        contentDescription = if (allSelected) "Deselect section" else "Select all in section",
-                        tint = if (allSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = if (allSelected) "Selected" else "Select all",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (allSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
+                    .clickable(onClick = onToggleSelectGroup)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
         }
         Spacer(modifier = Modifier.width(8.dp))
         Surface(
@@ -875,10 +874,11 @@ private fun MediaGridTile(
                 .graphicsLayer {
                     scaleX = imageScale
                     scaleY = imageScale
-                }
-                .then(
-                    if (cornerDp > 0.dp) Modifier.clip(RoundedCornerShape(cornerDp)) else Modifier,
-                ),
+                    if (cornerDp > 0.dp) {
+                        shape = RoundedCornerShape(cornerDp)
+                        clip = true
+                    }
+                },
         ) {
             AsyncImage(
                 model = imageRequest,
@@ -947,6 +947,7 @@ private fun MediaGridTile(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(GalleryPalette.SelectionScrim)
+                        .padding(0.5.dp)
                         .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(cornerDp)),
                 )
             }
@@ -1000,16 +1001,18 @@ private fun MediaGridTile(
             }
         }
 
-        // Selection ring / checkmark pop-in
+        // Selection ring / checkmark pop-in with soft dark shadow + faint dark fill so it reads on white photos
         if (showCheckBadge) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(6.dp)
-                    .size(22.dp)
+                    .size(24.dp)
+                    .border(1.dp, Color.Black.copy(alpha = 0.34f), CircleShape)
+                    .padding(1.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.25f))
-                    .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape),
+                    .background(Color.Black.copy(alpha = 0.30f))
+                    .border(1.8.dp, Color.White.copy(alpha = 0.96f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (checkScale > 0.01f) {

@@ -6,6 +6,15 @@ import android.graphics.BitmapShader
 import android.graphics.Shader
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,14 +24,18 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -30,6 +43,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -80,11 +94,15 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Size as CoilSize
 import com.gallery.app.core.designsystem.GalleryPalette
+import com.gallery.app.core.designsystem.GlassMaterial
 import com.gallery.app.core.designsystem.LocalSurface
 import com.gallery.app.core.designsystem.RustGlassSurface
-import com.gallery.app.core.designsystem.viewerGlass
+import com.gallery.app.core.designsystem.rustGlass
+import com.gallery.app.core.designsystem.squircle
 import com.gallery.app.core.icons.GalleryIcons
-import com.gallery.app.core.ui.RustGlassSegmented
+import com.gallery.app.core.motion.GallerySprings
+import com.gallery.app.core.motion.LocalReducedMotion
+import com.gallery.app.core.motion.RustTuning
 import com.gallery.app.core.ui.RustGlassSlider
 import com.gallery.app.domain.model.MediaItem
 import kotlinx.coroutines.Dispatchers
@@ -188,27 +206,28 @@ fun EditorScreen(
             .background(Color(0xFF0E0E10))
             .displayCutoutPadding(),
     ) {
-        // Top liquid-glass header bar
+        // Top liquid-glass header bar: Close, Undo, Redo, and Save copy aligned at one 44dp height
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
                 modifier = Modifier
                     .height(44.dp)
-                    .viewerGlass(CircleShape)
-                    .padding(horizontal = 6.dp),
+                    .rustGlass(CircleShape, material = GlassMaterial.REGULAR, isDark = true)
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 EditorIconBtn(GalleryIcons.Close, "Close") { onClose() }
                 EditorIconBtn(
                     GalleryIcons.Undo,
                     "Undo",
-                    tint = if (undoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.35f),
+                    enabled = undoStack.isNotEmpty(),
+                    tint = if (undoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.28f),
                 ) {
                     if (undoStack.isNotEmpty()) {
                         redoStack.add(state)
@@ -218,7 +237,8 @@ fun EditorScreen(
                 EditorIconBtn(
                     GalleryIcons.Redo,
                     "Redo",
-                    tint = if (redoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.35f),
+                    enabled = redoStack.isNotEmpty(),
+                    tint = if (redoStack.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.28f),
                 ) {
                     if (redoStack.isNotEmpty()) {
                         undoStack.add(state)
@@ -231,10 +251,12 @@ fun EditorScreen(
                 onClick = { showExportSheet = true },
                 enabled = !isSaving,
                 shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = GalleryPalette.DarkAccent,
                     contentColor = GalleryPalette.DarkOnAccent,
                 ),
+                modifier = Modifier.height(44.dp),
             ) {
                 Icon(GalleryIcons.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
@@ -242,12 +264,12 @@ fun EditorScreen(
             }
         }
 
-        // Live preview canvas + crop overlay (clipToBounds prevents rotated images bleeding over bars!)
+        // Live preview canvas + crop overlay: >= 24dp inset so corner brackets never clip
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .padding(24.dp)
                 .clipToBounds()
                 .onSizeChanged { previewSize = it }
                 .then(
@@ -412,14 +434,19 @@ fun EditorScreen(
                 val orientedSwap = state.rotationQuarterTurns % 2 != 0
                 val imgW = if (orientedSwap) item.height.coerceAtLeast(1) else item.width.coerceAtLeast(1)
                 val imgH = if (orientedSwap) item.width.coerceAtLeast(1) else item.height.coerceAtLeast(1)
+                val activeAspect = when (state.aspectPreset) {
+                    CropAspectPreset.FREE -> null
+                    CropAspectPreset.ORIGINAL -> imgW.toFloat() / imgH.toFloat()
+                    else -> state.aspectPreset.ratio
+                }
                 CropOverlay(
                     crop = state.crop,
-                    aspectRatio = state.aspectPreset.ratio,
+                    aspectRatio = activeAspect,
                     imageWidth = imgW,
                     imageHeight = imgH,
                     onCropChange = { updated -> state = state.copy(crop = updated) },
                     onCommit = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().systemGestureExclusion(),
                 )
             }
 
@@ -428,7 +455,7 @@ fun EditorScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 8.dp)
-                        .viewerGlass(CircleShape)
+                        .rustGlass(CircleShape, material = GlassMaterial.REGULAR, isDark = true)
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                 ) {
                     Text("Original", style = MaterialTheme.typography.labelMedium, color = Color.White)
@@ -447,78 +474,105 @@ fun EditorScreen(
             }
         }
 
-        // Controls panel: inset slightly from screen edges with a crisp border so all edges stay visible
+        // Compact bottom controls panel so the photo gets maximum space
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp)
                 .navigationBarsPadding()
-                .padding(bottom = 8.dp)
-                .viewerGlass(RoundedCornerShape(24.dp))
+                .padding(bottom = 6.dp)
+                .rustGlass(squircle(22.dp), material = GlassMaterial.REGULAR, isDark = true)
                 .border(
-                    width = 1.dp,
-                    color = Color.White.copy(alpha = 0.22f),
-                    shape = RoundedCornerShape(24.dp),
+                    width = 0.8.dp,
+                    color = Color.White.copy(alpha = 0.16f),
+                    shape = squircle(22.dp),
                 )
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            when (activeTab) {
+            val reducedMotion = LocalReducedMotion.current
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(GallerySprings.resolve(true, RustTuning.SNAP.spec())) togetherWith
+                            fadeOut(GallerySprings.resolve(true, RustTuning.SNAP.spec()))
+                    } else {
+                        val forward = targetState.ordinal >= initialState.ordinal
+                        (slideInHorizontally(spring(dampingRatio = 0.86f, stiffness = 420f)) { w -> if (forward) w / 4 else -w / 4 } +
+                            fadeIn(RustTuning.SNAP.spec())) togetherWith
+                            (slideOutHorizontally(RustTuning.SNAP.spec()) { w -> if (forward) -w / 5 else w / 5 } +
+                                fadeOut(RustTuning.SNAP.spec()))
+                    }
+                },
+                label = "editor_tab_content",
+            ) { tab ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            when (tab) {
                 EditorTab.CROP -> {
+                    val orientedSwap = state.rotationQuarterTurns % 2 != 0
+                    val imgW = if (orientedSwap) item.height.coerceAtLeast(1) else item.width.coerceAtLeast(1)
+                    val imgH = if (orientedSwap) item.width.coerceAtLeast(1) else item.height.coerceAtLeast(1)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         CropAspectPreset.entries.forEach { preset ->
-                            FilterChip(
-                                selected = state.aspectPreset == preset,
-                                onClick = {
-                                    val newCrop = preset.ratio?.let {
-                                        EditorEngine.computeCropForAspect(
-                                            item.width.coerceAtLeast(100),
-                                            item.height.coerceAtLeast(100),
-                                            it,
-                                        )
-                                    } ?: NormalizedCropRect()
-                                    pushEdit(state.copy(aspectPreset = preset, crop = newCrop))
-                                },
-                                label = { Text(preset.label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = GalleryPalette.DarkAccent.copy(alpha = 0.28f),
-                                    selectedLabelColor = GalleryPalette.DarkAccent,
-                                    labelColor = Color.White.copy(alpha = 0.85f),
-                                ),
-                            )
+                            val selected = state.aspectPreset == preset
+                            val targetRatio = when (preset) {
+                                CropAspectPreset.FREE -> null
+                                CropAspectPreset.ORIGINAL -> imgW.toFloat() / imgH.toFloat()
+                                else -> preset.ratio
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .height(30.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) GalleryPalette.DarkAccent.copy(alpha = 0.28f)
+                                        else Color.White.copy(alpha = 0.08f),
+                                    )
+                                    .border(
+                                        0.8.dp,
+                                        if (selected) GalleryPalette.DarkAccent else Color.White.copy(alpha = 0.14f),
+                                        CircleShape,
+                                    )
+                                    .clickable {
+                                        val newCrop = targetRatio?.let {
+                                            EditorEngine.computeCropForAspect(imgW, imgH, it)
+                                        } ?: NormalizedCropRect()
+                                        pushEdit(state.copy(aspectPreset = preset, crop = newCrop))
+                                    }
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = preset.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) GalleryPalette.DarkAccent else Color.White.copy(alpha = 0.88f),
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        EditorPillAction(GalleryIcons.RotateRight, "90°") {
+                        EditorSquareIconBtn(GalleryIcons.RotateRight, "Rotate 90°") {
                             pushEdit(state.copy(rotationQuarterTurns = (state.rotationQuarterTurns + 1) % 4))
                         }
-                        EditorPillAction(GalleryIcons.Flip, "Flip") {
+                        EditorSquareIconBtn(GalleryIcons.Flip, "Flip horizontally") {
                             pushEdit(state.copy(flipHorizontal = !state.flipHorizontal))
                         }
-                        Slider(
-                            value = state.straightenDegrees,
-                            onValueChange = { state = state.copy(straightenDegrees = it) },
-                            valueRange = -30f..30f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = GalleryPalette.DarkAccent,
-                                activeTrackColor = GalleryPalette.DarkAccent,
-                            ),
+                        StraightenRulerDial(
+                            degrees = state.straightenDegrees,
+                            onDegreesChange = { d -> state = state.copy(straightenDegrees = d) },
+                            onCommit = { pushEdit(state) },
                             modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = "${state.straightenDegrees.toInt()}°",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.width(30.dp),
                         )
                     }
                 }
@@ -533,16 +587,39 @@ fun EditorScreen(
                     val displayValue = (value * 100f).roundToInt()
                     val formattedValue = if (displayValue > 0) "+$displayValue" else "$displayValue"
                     val isModified = abs(value) > 0.005f
+                    var adjustTiltTarget by remember { mutableStateOf(0f) }
+                    val adjustTooltipTilt by animateFloatAsState(
+                        targetValue = adjustTiltTarget,
+                        animationSpec = GallerySprings.resolve(LocalReducedMotion.current, spring(dampingRatio = 0.65f, stiffness = 420f)),
+                        label = "adjust_tooltip_tilt",
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "${activeAdjust.label}: $formattedValue",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = activeAdjust.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .graphicsLayer {
+                                        rotationZ = adjustTooltipTilt
+                                    }
+                                    .clip(CircleShape)
+                                    .background(if (isModified) GalleryPalette.DarkAccent.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.12f))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = formattedValue,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (isModified) GalleryPalette.DarkAccent else Color.White,
+                                )
+                            }
+                        }
                         TextButton(
                             enabled = isModified,
                             onClick = {
@@ -565,6 +642,8 @@ fun EditorScreen(
                     Slider(
                         value = value,
                         onValueChange = { v ->
+                            val delta = v - value
+                            adjustTiltTarget = (-delta * 380f).coerceIn(-24f, 24f)
                             state = when (activeAdjust) {
                                 AdjustField.BRIGHTNESS -> state.copy(brightness = v)
                                 AdjustField.CONTRAST -> state.copy(contrast = v)
@@ -573,6 +652,7 @@ fun EditorScreen(
                                 AdjustField.VIGNETTE -> state.copy(vignette = v)
                             }
                         },
+                        onValueChangeFinished = { adjustTiltTarget = 0f },
                         valueRange = activeAdjust.range,
                         colors = SliderDefaults.colors(
                             thumbColor = GalleryPalette.DarkAccent,
@@ -763,15 +843,15 @@ fun EditorScreen(
                     }
                 }
             }
-
-            // Bottom tool tab switcher (`Segmented` control matching rust-glass)
-            androidx.compose.runtime.CompositionLocalProvider(LocalSurface provides RustGlassSurface.glass(1f)) {
-                RustGlassSegmented(
-                    labels = EditorTab.entries.map { it.label },
-                    selectedIndex = activeTab.ordinal,
-                    onSelect = { idx -> activeTab = EditorTab.entries[idx] },
-                )
             }
+            }
+
+            // Bottom tool tab switcher with icons and sliding highlight
+            EditorTabBar(
+                tabs = EditorTab.entries,
+                selectedTab = activeTab,
+                onSelect = { activeTab = it },
+            )
         }
     }
 
@@ -836,10 +916,13 @@ private fun CropOverlay(
     val latestOnCropChange by rememberUpdatedState(onCropChange)
     val latestOnCommit by rememberUpdatedState(onCommit)
 
+    var isDragging by remember { mutableStateOf(false) }
+
     Canvas(
         modifier = modifier.pointerInput(Unit) {
             var handle = 0 // 1=TL, 2=TR, 3=BL, 4=BR, 5=MOVE
-            val touchRadiusPx = 32.dp.toPx()
+            // 48dp diameter touch area around each corner bracket
+            val touchRadiusPx = 24.dp.toPx()
             val touchRadiusSq = touchRadiusPx * touchRadiusPx
             detectDragGestures(
                 onDragStart = { start ->
@@ -874,13 +957,16 @@ private fun CropOverlay(
                         start.x in l..r && start.y in t..b -> 5
                         else -> 0
                     }
+                    isDragging = handle != 0
                 },
                 onDragEnd = {
                     if (handle != 0) latestOnCommit()
                     handle = 0
+                    isDragging = false
                 },
                 onDragCancel = {
                     handle = 0
+                    isDragging = false
                 },
                 onDrag = { change, drag ->
                     if (handle == 0) return@detectDragGestures
@@ -949,26 +1035,199 @@ private fun CropOverlay(
         val t = rect.top + crop.top * rect.height
         val r = rect.left + crop.right * rect.width
         val b = rect.top + crop.bottom * rect.height
-        val shade = Color.Black.copy(alpha = 0.56f)
+        val shade = Color.Black.copy(alpha = 0.60f)
         // Outer dimmed scrim relative to actual fitted image bounds
         drawRect(shade, Offset(rect.left, rect.top), Size(rect.width, (t - rect.top).coerceAtLeast(0f)))
         drawRect(shade, Offset(rect.left, b), Size(rect.width, (rect.bottom - b).coerceAtLeast(0f)))
         drawRect(shade, Offset(rect.left, t), Size((l - rect.left).coerceAtLeast(0f), (b - t).coerceAtLeast(0f)))
         drawRect(shade, Offset(r, t), Size((rect.right - r).coerceAtLeast(0f), (b - t).coerceAtLeast(0f)))
-        // Crisp border + rule-of-thirds guides
-        drawRect(GalleryPalette.DarkAccent, Offset(l, t), Size((r - l).coerceAtLeast(1f), (b - t).coerceAtLeast(1f)), style = Stroke(width = 2.dp.toPx()))
-        val guideColor = Color.White.copy(alpha = 0.38f)
-        for (i in 1..2) {
-            val gx = l + (r - l) * i / 3f
-            val gy = t + (b - t) * i / 3f
-            drawLine(guideColor, Offset(gx, t), Offset(gx, b), strokeWidth = 1.dp.toPx())
-            drawLine(guideColor, Offset(l, gy), Offset(r, gy), strokeWidth = 1.dp.toPx())
+        // Thin border
+        drawRect(Color.White.copy(alpha = 0.85f), Offset(l, t), Size((r - l).coerceAtLeast(1f), (b - t).coerceAtLeast(1f)), style = Stroke(width = 1.dp.toPx()))
+        // 3x3 rule-of-thirds grid only while dragging
+        if (isDragging) {
+            val guideColor = Color.White.copy(alpha = 0.45f)
+            for (i in 1..2) {
+                val gx = l + (r - l) * i / 3f
+                val gy = t + (b - t) * i / 3f
+                drawLine(guideColor, Offset(gx, t), Offset(gx, b), strokeWidth = 0.8.dp.toPx())
+                drawLine(guideColor, Offset(l, gy), Offset(r, gy), strokeWidth = 0.8.dp.toPx())
+            }
         }
-        // Crisp corner handles
-        val cornerR = 7.dp.toPx()
-        listOf(Offset(l, t), Offset(r, t), Offset(l, b), Offset(r, b)).forEach { pt ->
-            drawCircle(Color.White, radius = cornerR + 1.5.dp.toPx(), center = pt)
-            drawCircle(GalleryPalette.DarkAccent, radius = cornerR, center = pt)
+        // Thin white corner brackets with subtle dark backing so they show clearly over bright images
+        val arm = 18.dp.toPx().coerceAtMost(minOf(r - l, b - t) * 0.38f)
+        val shadowStroke = 3.5.dp.toPx()
+        val bracketStroke = 2.dp.toPx()
+        val bracketShadow = Color.Black.copy(alpha = 0.42f)
+        fun drawBracket(cx: Float, cy: Float, sx: Float, sy: Float) {
+            drawLine(bracketShadow, Offset(cx, cy), Offset(cx + sx * arm, cy), strokeWidth = shadowStroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(bracketShadow, Offset(cx, cy), Offset(cx, cy + sy * arm), strokeWidth = shadowStroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(Color.White, Offset(cx, cy), Offset(cx + sx * arm, cy), strokeWidth = bracketStroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(Color.White, Offset(cx, cy), Offset(cx, cy + sy * arm), strokeWidth = bracketStroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+        drawBracket(l, t, 1f, 1f)
+        drawBracket(r, t, -1f, 1f)
+        drawBracket(l, b, 1f, -1f)
+        drawBracket(r, b, -1f, -1f)
+    }
+}
+
+@Composable
+private fun StraightenRulerDial(
+    degrees: Float,
+    onDegreesChange: (Float) -> Unit,
+    onCommit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticFeedback.current
+    val latestDegrees by rememberUpdatedState(degrees)
+    val latestOnChange by rememberUpdatedState(onDegreesChange)
+    val latestOnCommit by rememberUpdatedState(onCommit)
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "${degrees.roundToInt()}°",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = if (abs(degrees) < 0.5f) Color.White.copy(alpha = 0.85f) else GalleryPalette.DarkAccent,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(alpha = 0.06f))
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            if (abs(latestDegrees) > 0.1f) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                latestOnChange(0f)
+                                latestOnCommit()
+                            }
+                        },
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDrag = { change, drag ->
+                            change.consume()
+                            val prev = latestDegrees
+                            val pxPerDeg = 5.5f
+                            val next = (prev - drag.x / pxPerDeg).coerceIn(-45f, 45f)
+                            if ((prev < 0f && next >= 0f) || (prev > 0f && next <= 0f)) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            latestOnChange(next)
+                        },
+                        onDragEnd = { latestOnCommit() },
+                    )
+                },
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val centerX = size.width * 0.5f
+                val pxPerDeg = 5.5f
+                for (deg in -45..45 step 2) {
+                    val x = centerX + (deg - degrees) * pxPerDeg
+                    if (x < 0f || x > size.width) continue
+                    val isMajor = deg % 10 == 0
+                    val tickH = if (deg == 0) size.height * 0.65f else if (isMajor) size.height * 0.45f else size.height * 0.25f
+                    val alpha = (1f - abs(x - centerX) / (size.width * 0.5f)).coerceIn(0.15f, 1f)
+                    drawLine(
+                        color = if (deg == 0) Color.White.copy(alpha = alpha) else Color.White.copy(alpha = alpha * 0.55f),
+                        start = Offset(x, size.height - tickH),
+                        end = Offset(x, size.height),
+                        strokeWidth = if (isMajor) 1.5.dp.toPx() else 1.dp.toPx(),
+                    )
+                }
+                // Fixed center indicator needle
+                drawLine(
+                    color = GalleryPalette.DarkAccent,
+                    start = Offset(centerX, 2.dp.toPx()),
+                    end = Offset(centerX, size.height - 2.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorTabBar(
+    tabs: List<EditorTab>,
+    selectedTab: EditorTab,
+    onSelect: (EditorTab) -> Unit,
+) {
+    val reducedMotion = LocalReducedMotion.current
+    val selectedIdx = tabs.indexOf(selectedTab).coerceAtLeast(0)
+    var prevIdx by remember { mutableStateOf(selectedIdx) }
+    val movingRight = selectedIdx >= prevIdx
+    androidx.compose.runtime.LaunchedEffect(selectedIdx) { prevIdx = selectedIdx }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(3.dp),
+    ) {
+        val tabW = maxWidth / tabs.size
+        val leftEdge by animateDpAsState(
+            targetValue = tabW * selectedIdx,
+            animationSpec = GallerySprings.resolve(
+                reducedMotion,
+                spring(dampingRatio = 0.82f, stiffness = if (!movingRight) 430f else 280f),
+            ),
+            label = "editor_tab_left",
+        )
+        val rightEdge by animateDpAsState(
+            targetValue = tabW * (selectedIdx + 1),
+            animationSpec = GallerySprings.resolve(
+                reducedMotion,
+                spring(dampingRatio = 0.82f, stiffness = if (movingRight) 430f else 280f),
+            ),
+            label = "editor_tab_right",
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = minOf(leftEdge, rightEdge))
+                .width((maxOf(leftEdge, rightEdge) - minOf(leftEdge, rightEdge)).coerceAtLeast(tabW * 0.6f))
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.18f)),
+        )
+        Row(modifier = Modifier.fillMaxSize()) {
+            tabs.forEach { tab ->
+                val isSelected = tab == selectedTab
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .clickable { onSelect(tab) },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = null,
+                        tint = if (isSelected) Color.White else Color.White.copy(alpha = 0.62f),
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.62f),
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }
@@ -977,14 +1236,15 @@ private fun CropOverlay(
 private fun EditorIconBtn(
     icon: ImageVector,
     desc: String,
+    enabled: Boolean = true,
     tint: Color = Color.White,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(38.dp)
             .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(19.dp))
@@ -992,22 +1252,19 @@ private fun EditorIconBtn(
 }
 
 @Composable
-private fun EditorPillAction(
+private fun EditorSquareIconBtn(
     icon: ImageVector,
-    label: String,
+    desc: String,
     onClick: () -> Unit,
 ) {
-    Row(
+    Box(
         modifier = Modifier
-            .height(36.dp)
+            .size(40.dp)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.12f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White)
+        Icon(icon, contentDescription = desc, tint = Color.White, modifier = Modifier.size(18.dp))
     }
 }

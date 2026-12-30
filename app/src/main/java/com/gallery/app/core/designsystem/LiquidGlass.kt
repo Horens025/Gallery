@@ -372,44 +372,6 @@ fun Modifier.rustGlass(
         .border(BorderStroke(borderW, rimBrush), shape)
 }
 
-/**
- * Compatibility overload keeping existing call sites clean while migrating screen by screen.
- */
-fun Modifier.liquidGlass(
-    shape: Shape,
-    isDark: Boolean,
-    amberTinted: Boolean = false,
-    strong: Boolean = false,
-    elevation: Dp = 10.dp,
-    borderWidth: Dp = 1.dp,
-    shadowAlpha: Float = if (isDark) 0.50f else 0.14f,
-): Modifier = composed {
-    val accent = LocalRustGlassSettings.current.accent
-    val mat = if (strong) GlassMaterial.THICK else GlassMaterial.REGULAR
-    rustGlass(
-        shape = shape,
-        material = mat,
-        isDark = isDark,
-        tintOverride = if (amberTinted) accent else null,
-        elevationOverride = elevation,
-    )
-}
-
-fun Modifier.viewerGlass(
-    shape: Shape,
-    amberTinted: Boolean = false,
-    elevation: Dp = 14.dp,
-): Modifier = composed {
-    val accent = LocalRustGlassSettings.current.accent
-    rustGlass(
-        shape = shape,
-        material = GlassMaterial.CLEAR,
-        isDark = true,
-        tintOverride = if (amberTinted) accent else null,
-        elevationOverride = elevation,
-    )
-}
-
 fun Modifier.liquidGlassTapGlow(glowColor: Color = Color.White): Modifier = this
 
 fun Modifier.liquidGlassBackdropBlur(radiusDp: Dp): Modifier = composed {

@@ -47,6 +47,7 @@ data class NormalizedCropRect(
 
 enum class CropAspectPreset(val label: String, val ratio: Float?) {
     FREE("Free", null),
+    ORIGINAL("Original", -1f),
     SQUARE("1:1", 1f),
     PORTRAIT_4_5("4:5", 4f / 5f),
     CLASSIC_4_3("4:3", 4f / 3f),

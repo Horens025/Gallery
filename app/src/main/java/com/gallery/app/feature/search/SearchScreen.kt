@@ -1,6 +1,8 @@
 package com.gallery.app.feature.search
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,6 +60,8 @@ import com.gallery.app.core.designsystem.RustGlassBackdrop
 import com.gallery.app.core.designsystem.RustGlassSurface
 import com.gallery.app.core.designsystem.rustGlass
 import com.gallery.app.core.icons.GalleryIcons
+import com.gallery.app.core.motion.LocalReducedMotion
+import com.gallery.app.core.motion.dampedRubberBandOverscroll
 import com.gallery.app.core.ui.RustGlassSegmented
 import com.gallery.app.domain.model.MediaItem
 
@@ -94,10 +98,22 @@ fun SearchScreen(
                 .fillMaxSize()
                 .statusBarsPadding(),
         ) {
-            // `REGULAR` glass capsule search field matching rust-glass `TabBar::search`
+            // `REGULAR` glass capsule search field unrolling smoothly from pill into full width
+            val reducedMotion = LocalReducedMotion.current
+            var searchUnrolled by remember { mutableStateOf(reducedMotion) }
+            androidx.compose.runtime.LaunchedEffect(Unit) { searchUnrolled = true }
+            val fieldFraction by animateFloatAsState(
+                targetValue = if (searchUnrolled) 1f else 0.18f,
+                animationSpec = com.gallery.app.core.motion.GallerySprings.resolve(
+                    reducedMotion,
+                    spring(dampingRatio = 0.82f, stiffness = 380f),
+                ),
+                label = "search_unroll",
+            )
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxWidth(fieldFraction)
+                    .align(Alignment.End)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .height(48.dp) // FIELD = 48
                     .rustGlass(CapsuleSquircle, GlassMaterial.REGULAR, isDark = isDark, elevationOverride = 10.dp)
@@ -145,7 +161,7 @@ fun SearchScreen(
             // Segmented quick filter control
             Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 RustGlassSegmented(
-                    labels = listOf("All", "Photos", "Videos", "Favs"),
+                    labels = listOf("All", "Photos", "Videos", "Favourites"),
                     selectedIndex = when (activeChip) {
                         SearchFilterChip.ALL -> 0
                         SearchFilterChip.PHOTOS -> 1
@@ -229,7 +245,9 @@ fun SearchScreen(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 contentPadding = PaddingValues(top = 6.dp, bottom = 32.dp),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .dampedRubberBandOverscroll(),
             ) {
                 itemsIndexed(
                     items = results,

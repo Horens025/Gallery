@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -44,8 +45,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -54,8 +57,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.gallery.app.core.designsystem.CapsuleSquircle
 import com.gallery.app.core.designsystem.GalleryPalette
 import com.gallery.app.core.designsystem.GlassMaterial
@@ -100,6 +106,7 @@ fun FloatingDock(
     onMoveSelected: (() -> Unit)? = null,
     onCopySelected: (() -> Unit)? = null,
     onDetailsSelected: (() -> Unit)? = null,
+    canTriggerDelete: () -> Boolean = { true },
     modifier: Modifier = Modifier,
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -144,14 +151,30 @@ fun FloatingDock(
     val searchGlow = rememberPressGlowState()
 
     val targetFraction = if (isDragging) dragFraction else selectedIndex.toFloat()
-    val animatedFraction by animateFloatAsState(
+    var prevFraction by remember { mutableFloatStateOf(targetFraction) }
+    val movingRight = targetFraction >= prevFraction
+    androidx.compose.runtime.LaunchedEffect(targetFraction) { prevFraction = targetFraction }
+
+    val leadingFraction by animateFloatAsState(
         targetValue = targetFraction,
         animationSpec = GallerySprings.resolve(
             reducedMotion,
-            if (isDragging) RustTuning.FOLLOW.spec() else RustTuning.TRAVEL.spec(),
+            if (isDragging) RustTuning.FOLLOW.spec() else spring(dampingRatio = 0.82f, stiffness = 430f),
         ),
-        label = "tab_blob_pos",
+        label = "tab_blob_lead",
     )
+    val trailingFraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = GallerySprings.resolve(
+            reducedMotion,
+            if (isDragging) RustTuning.FOLLOW.spec() else spring(dampingRatio = 0.82f, stiffness = 280f),
+        ),
+        label = "tab_blob_trail",
+    )
+    val leftFrac = if (movingRight) trailingFraction else leadingFraction
+    val rightFrac = if (movingRight) leadingFraction else trailingFraction
+    val animatedFraction = (leftFrac + rightFrac) * 0.5f
+    val stretchDelta = abs(rightFrac - leftFrac).coerceIn(0f, 0.85f)
     val blobLift by animateFloatAsState(
         targetValue = if (isDragging) 1f else 0f,
         animationSpec = GallerySprings.resolve(reducedMotion, RustTuning.PRESS.spec()),
@@ -203,11 +226,11 @@ fun FloatingDock(
                     targetState = selectionMode,
                     transitionSpec = {
                         if (reducedMotion) {
-                            fadeIn(GallerySprings.resolve(true, RustTuning.SNAP.spec())) togetherWith
-                                fadeOut(GallerySprings.resolve(true, RustTuning.SNAP.spec()))
+                            androidx.compose.animation.EnterTransition.None togetherWith
+                                androidx.compose.animation.ExitTransition.None
                         } else {
-                            (fadeIn(RustTuning.SNAP.spec()) + scaleIn(initialScale = 0.94f, animationSpec = RustTuning.SMOOTH.spec())) togetherWith
-                                (fadeOut(RustTuning.SNAP.spec()) + scaleOut(targetScale = 0.94f, animationSpec = RustTuning.SNAP.spec()))
+                            fadeIn(androidx.compose.animation.core.tween(durationMillis = 120, delayMillis = 85)) togetherWith
+                                fadeOut(androidx.compose.animation.core.tween(durationMillis = 80))
                         }
                     },
                     modifier = Modifier
@@ -222,23 +245,19 @@ fun FloatingDock(
                                 .padding(horizontal = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val shareTint = if (isDark && settings.accent == GalleryPalette.Blue) {
-                                Color(0xFF4DA6FF)
-                            } else {
-                                settings.accent
-                            }
-                            val deleteTint = if (isDark) Color(0xFFFF6961) else GalleryPalette.Red
+                            val actionTint = if (isDark) Color.White else surface.textColor
+                            val deleteTint = if (isDark) Color(0xFFFF453A) else GalleryPalette.Red
                             DockActionItem(
                                 icon = GalleryIcons.Share,
                                 label = "Share",
-                                tint = shareTint,
+                                tint = actionTint,
                                 onClick = { onShareSelected?.invoke() },
                                 modifier = Modifier.weight(1f),
                             )
                             DockActionItem(
                                 icon = GalleryIcons.FavoriteBorder,
-                                label = "Fav",
-                                tint = surface.textColor,
+                                label = "Favourite",
+                                tint = actionTint,
                                 onClick = { onFavoriteSelected?.invoke() },
                                 modifier = Modifier.weight(1f),
                             )
@@ -246,64 +265,100 @@ fun FloatingDock(
                                 icon = GalleryIcons.Delete,
                                 label = "Delete",
                                 tint = deleteTint,
-                                onClick = { onDeleteSelected?.invoke() },
+                                onClick = {
+                                    if (canTriggerDelete()) {
+                                        onDeleteSelected?.invoke()
+                                    }
+                                },
                                 modifier = Modifier.weight(1f),
                             )
                             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                 DockActionItem(
                                     icon = GalleryIcons.MoreVert,
                                     label = "More",
-                                    tint = surface.textColor,
-                                    onClick = { moreExpanded = true },
+                                    tint = actionTint,
+                                    onClick = { moreExpanded = !moreExpanded },
                                     modifier = Modifier.fillMaxSize(),
                                 )
-                                DropdownMenu(
-                                    expanded = moreExpanded,
-                                    onDismissRequest = { moreExpanded = false },
-                                    shape = squircle(22.dp),
-                                    containerColor = if (isDark) Color(0xEC1E1E22) else Color(0xF0FFFFFF),
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .width(196.dp)
-                                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                                val moreScale by animateFloatAsState(
+                                    targetValue = if (moreExpanded) 1f else 0.72f,
+                                    animationSpec = GallerySprings.resolve(reducedMotion, RustTuning.BOUNCY.spec()),
+                                    label = "dock_more_scale",
+                                )
+                                val moreAlpha by animateFloatAsState(
+                                    targetValue = if (moreExpanded) 1f else 0f,
+                                    animationSpec = GallerySprings.resolve(reducedMotion, RustTuning.SNAP.spec()),
+                                    label = "dock_more_alpha",
+                                )
+                                if (moreExpanded || moreAlpha > 0.02f) {
+                                    val density = LocalDensity.current
+                                    val yOffsetPx = with(density) { -74.dp.roundToPx() }
+                                    val menuShape = squircle(20.dp)
+                                    Popup(
+                                        alignment = Alignment.BottomEnd,
+                                        offset = IntOffset(0, yOffsetPx),
+                                        onDismissRequest = { moreExpanded = false },
+                                        properties = PopupProperties(focusable = true),
                                     ) {
-                                        DockMenuRow(
-                                            label = if (allSelected) "Deselect all" else "Select all",
-                                            textColor = surface.textColor,
-                                            onClick = {
-                                                moreExpanded = false
-                                                onSelectAllOrClear?.invoke()
-                                            },
-                                        )
-                                        DockMenuRow(
-                                            label = "Move to folder…",
-                                            textColor = surface.textColor,
-                                            onClick = {
-                                                moreExpanded = false
-                                                onMoveSelected?.invoke()
-                                            },
-                                        )
-                                        DockMenuRow(
-                                            label = "Copy to folder…",
-                                            textColor = surface.textColor,
-                                            onClick = {
-                                                moreExpanded = false
-                                                onCopySelected?.invoke()
-                                            },
-                                        )
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            color = surface.separatorColor,
-                                        )
-                                        DockMenuRow(
-                                            label = "Details",
-                                            textColor = surface.textColor,
-                                            onClick = {
-                                                moreExpanded = false
-                                                onDetailsSelected?.invoke()
-                                            },
-                                        )
+                                        Column(
+                                            modifier = Modifier
+                                                .width(220.dp)
+                                                .graphicsLayer {
+                                                    scaleX = moreScale
+                                                    scaleY = moreScale
+                                                    alpha = moreAlpha
+                                                    transformOrigin = TransformOrigin(0.85f, 1f)
+                                                }
+                                                .shadow(
+                                                    elevation = 16.dp,
+                                                    shape = menuShape,
+                                                    ambientColor = Color.Black.copy(alpha = 0.45f),
+                                                    spotColor = Color.Black.copy(alpha = 0.45f),
+                                                )
+                                                .clip(menuShape)
+                                                .background(if (isDark) Color(0xF214161B) else Color(0xF7FFFFFF))
+                                                .border(
+                                                    BorderStroke(
+                                                        0.8.dp,
+                                                        if (isDark) Color.White.copy(alpha = 0.16f)
+                                                        else Color.Black.copy(alpha = 0.09f),
+                                                    ),
+                                                    menuShape,
+                                                )
+                                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                                        ) {
+                                            DockMenuRow(
+                                                label = "Move to folder…",
+                                                icon = GalleryIcons.Collections,
+                                                textColor = surface.textColor,
+                                                onClick = {
+                                                    moreExpanded = false
+                                                    onMoveSelected?.invoke()
+                                                },
+                                            )
+                                            DockMenuRow(
+                                                label = "Copy to folder…",
+                                                icon = GalleryIcons.Timeline,
+                                                textColor = surface.textColor,
+                                                onClick = {
+                                                    moreExpanded = false
+                                                    onCopySelected?.invoke()
+                                                },
+                                            )
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                color = surface.separatorColor,
+                                            )
+                                            DockMenuRow(
+                                                label = "Details",
+                                                icon = GalleryIcons.Info,
+                                                textColor = surface.textColor,
+                                                onClick = {
+                                                    moreExpanded = false
+                                                    onDetailsSelected?.invoke()
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -345,8 +400,8 @@ fun FloatingDock(
                         },
                 ) {
                     val slotW = maxWidth / destinations.size
-                    val stretchX = 1f + blobLift * 0.12f + (abs(dragVelocity) * 0.0012f).coerceAtMost(0.14f)
-                    val stretchY = 1f + blobLift * 0.18f - (abs(dragVelocity) * 0.0006f).coerceAtMost(0.06f)
+                    val stretchX = (1f + blobLift * 0.12f + stretchDelta * 0.42f + (abs(dragVelocity) * 0.0012f)).coerceAtMost(1.42f)
+                    val stretchY = (1f + blobLift * 0.18f - stretchDelta * 0.08f - (abs(dragVelocity) * 0.0006f)).coerceAtLeast(0.88f)
 
                     // Resting pill shade (`PILL = (0.083, 0.50)`) or lifted clear `BLOB` lens
                     val pillColor = if (isDark) {
@@ -575,23 +630,33 @@ private fun DockActionItem(
 @Composable
 private fun DockMenuRow(
     label: String,
+    icon: ImageVector,
     textColor: Color,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(36.dp)
+            .height(48.dp)
             .clip(squircle(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = textColor.copy(alpha = 0.85f),
+            modifier = Modifier.size(19.dp),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = label,
-            fontSize = 14.sp,
+            fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
             color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

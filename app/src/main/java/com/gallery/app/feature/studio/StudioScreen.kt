@@ -82,7 +82,6 @@ import com.gallery.app.core.designsystem.GlassMaterial
 import com.gallery.app.core.designsystem.LocalIsDarkTheme
 import com.gallery.app.core.designsystem.LocalSurface
 import com.gallery.app.core.designsystem.RustGlassSurface
-import com.gallery.app.core.designsystem.liquidGlass
 import com.gallery.app.core.designsystem.rememberIsDarkTheme
 import com.gallery.app.core.designsystem.rustGlass
 import com.gallery.app.core.designsystem.squircle
@@ -352,9 +351,9 @@ private fun CollageBuilder(
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Gap", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Slider(value = gap, onValueChange = { gap = it }, valueRange = 0f..0.03f, modifier = Modifier.weight(1f))
+            RustGlassSlider(value = gap / 0.03f, onValueChange = { gap = it * 0.03f }, modifier = Modifier.weight(1f))
             Text("Radius", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Slider(value = radius, onValueChange = { radius = it }, valueRange = 0f..24f, modifier = Modifier.weight(1f))
+            RustGlassSlider(value = radius / 24f, onValueChange = { radius = it * 24f }, modifier = Modifier.weight(1f))
         }
 
         PhotoPickerStrip(
@@ -365,7 +364,7 @@ private fun CollageBuilder(
             modifier = Modifier.weight(1f),
         )
 
-        if (exporting) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        if (exporting) RustGlassProgressBar(progress = 0.5f, modifier = Modifier.fillMaxWidth())
 
         Button(
             onClick = {
@@ -428,7 +427,7 @@ private fun GifBuilder(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .liquidGlass(RoundedCornerShape(20.dp), isDark = isDark, elevation = 6.dp)
+                .rustGlass(squircle(20.dp), material = GlassMaterial.REGULAR, isDark = isDark)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -436,11 +435,9 @@ private fun GifBuilder(
                 Text("Frame speed", style = MaterialTheme.typography.labelLarge)
                 Text("${(1000f / delayMs).toInt().coerceAtLeast(1)} fps  (${delayMs.toInt()} ms)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
-            Slider(
-                value = delayMs,
-                onValueChange = { delayMs = it },
-                valueRange = 120f..1200f,
-                colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary, activeTrackColor = MaterialTheme.colorScheme.primary),
+            RustGlassSlider(
+                value = ((delayMs - 120f) / 1080f).coerceIn(0f, 1f),
+                onValueChange = { delayMs = 120f + it * 1080f },
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Loop forever", style = MaterialTheme.typography.bodyMedium)
@@ -528,7 +525,7 @@ private fun SlideshowBuilder(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .liquidGlass(RoundedCornerShape(20.dp), isDark = isDark, elevation = 6.dp)
+                .rustGlass(squircle(20.dp), material = GlassMaterial.REGULAR, isDark = isDark)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -536,11 +533,9 @@ private fun SlideshowBuilder(
                 Text("Slide duration", style = MaterialTheme.typography.labelLarge)
                 Text("${String.format("%.1f", secondsPerSlide)} s", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
-            Slider(
-                value = secondsPerSlide,
-                onValueChange = { secondsPerSlide = it },
-                valueRange = 1.2f..6f,
-                colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.primary, activeTrackColor = MaterialTheme.colorScheme.primary),
+            RustGlassSlider(
+                value = ((secondsPerSlide - 1.2f) / 4.8f).coerceIn(0f, 1f),
+                onValueChange = { secondsPerSlide = 1.2f + it * 4.8f },
             )
             Row(
                 modifier = Modifier
@@ -617,8 +612,8 @@ private fun BuilderTopBar(title: String, onBack: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .liquidGlass(CircleShape, isDark = isDark, elevation = 6.dp)
+                .size(44.dp)
+                .rustGlass(CircleShape, material = GlassMaterial.REGULAR, isDark = isDark)
                 .clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
@@ -695,7 +690,7 @@ private fun PhotoPickerStrip(
                             .align(Alignment.TopEnd)
                             .padding(4.dp)
                             .size(20.dp)
-                            .liquidGlass(CircleShape, isDark = isDark, amberTinted = true, strong = true),
+                            .rustGlass(CircleShape, material = GlassMaterial.THICK, isDark = isDark, tintOverride = MaterialTheme.colorScheme.primary),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
