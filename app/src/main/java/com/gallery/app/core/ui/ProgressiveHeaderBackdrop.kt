@@ -58,9 +58,9 @@ fun ProgressiveHeaderBackdrop(
         contentLayer != null
 
     val effectiveTopAlpha = tintAlphaMax ?: when {
-        settings.reduceTransparency -> 0.98f
-        isDark -> 0.94f
-        else -> 0.96f
+        settings.reduceTransparency -> 0.99f
+        isDark -> 0.98f
+        else -> 0.98f
     }
 
     val blurPx = with(density) { blurRadius.toPx() }
@@ -86,14 +86,14 @@ fun ProgressiveHeaderBackdrop(
         )
     }
 
-    // Stronger top tint spanning through the title & item count so white photos never reduce contrast
+    // Nearly solid across status bar & title/count so nothing behind is readable, fading out cleanly below
     val tintBrush = remember(topColor, effectiveTopAlpha) {
         Brush.verticalGradient(
             colorStops = arrayOf(
                 0.00f to topColor.copy(alpha = effectiveTopAlpha),
-                0.52f to topColor.copy(alpha = effectiveTopAlpha * 0.88f),
-                0.72f to topColor.copy(alpha = effectiveTopAlpha * 0.58f),
-                0.88f to topColor.copy(alpha = effectiveTopAlpha * 0.20f),
+                0.64f to topColor.copy(alpha = effectiveTopAlpha * 0.96f),
+                0.78f to topColor.copy(alpha = effectiveTopAlpha * 0.72f),
+                0.90f to topColor.copy(alpha = effectiveTopAlpha * 0.28f),
                 1.00f to Color.Transparent,
             ),
         )

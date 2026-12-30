@@ -645,7 +645,7 @@ private fun GalleryRoot(
         !searchOpen
 
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val headerContentHeight = statusBarHeight + 64.dp
+    val headerContentHeight = statusBarHeight + 68.dp
     // Extend progressive blur + tint slightly past header so the fade hits 0% with zero visible edge
     val progressiveBlurHeight = headerContentHeight + 36.dp
     val headerBlurLayer = rememberGraphicsLayer()
@@ -836,7 +836,7 @@ private fun GalleryRoot(
                                         albumSelectedIds.isEmpty(),
                                     gridState = albumGridState,
                                     listState = albumListState,
-                                    bottomContentPadding = 104.dp,
+                                    bottomContentPadding = 128.dp,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -886,6 +886,11 @@ private fun GalleryRoot(
             themeMode = themeMode,
             selectionMode = effectiveSelectionMode,
             selectedCount = if (isInAlbumGrid) albumSelectedIds.size else uiState.selectedCount,
+            allSelected = if (isInAlbumGrid) {
+                activeAlbumItems.isNotEmpty() && albumSelectedIds.size >= activeAlbumItems.size
+            } else {
+                uiState.sortedItems.isNotEmpty() && uiState.selectedCount >= uiState.sortedItems.size
+            },
             showTimelineControls = activeDestination == GalleryDestination.TIMELINE && activeCollection == null,
             onToggleLayout = timelineViewModel::toggleLayoutMode,
             onSelectSortField = timelineViewModel::selectSortField,
@@ -926,18 +931,21 @@ private fun GalleryRoot(
                 .graphicsLayer(),
         )
 
-        // Soft ambient edge fade behind floating liquid-glass dock
+        // Soft ambient bottom gradient behind floating liquid-glass dock & Search circle
         if (effectiveDockVisible) {
+            val scrimColor = MaterialTheme.colorScheme.background
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .height(126.dp)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                            colorStops = arrayOf(
+                                0.00f to Color.Transparent,
+                                0.45f to scrimColor.copy(alpha = 0.58f),
+                                1.00f to scrimColor.copy(alpha = 0.92f),
                             ),
                         ),
                     ),

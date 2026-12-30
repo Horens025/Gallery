@@ -218,7 +218,7 @@ fun TimelineMediaSurface(
     gridState: LazyGridState,
     listState: LazyListState,
     topContentPadding: Dp = 0.dp,
-    bottomContentPadding: Dp = 104.dp,
+    bottomContentPadding: Dp = 128.dp,
     modifier: Modifier = Modifier,
 ) {
     val reducedMotion = LocalReducedMotion.current
@@ -751,32 +751,16 @@ private fun DateSectionHeader(
         )
         if (showSelectAll && itemIds.isNotEmpty()) {
             Spacer(modifier = Modifier.width(8.dp))
-            Surface(
-                shape = CircleShape,
-                color = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
+            Text(
+                text = if (allSelected) "Deselect" else "Select",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .clickable(onClick = onToggleSelectGroup),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = if (allSelected) GalleryIcons.Check else GalleryIcons.SelectAll,
-                        contentDescription = if (allSelected) "Deselect section" else "Select all in section",
-                        tint = if (allSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = if (allSelected) "Selected" else "Select all",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (allSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
+                    .clickable(onClick = onToggleSelectGroup)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
         }
         Spacer(modifier = Modifier.width(8.dp))
         Surface(
@@ -974,16 +958,18 @@ private fun MediaGridTile(
             }
         }
 
-        // Selection ring / checkmark pop-in
+        // Selection ring / checkmark pop-in with soft dark shadow + faint dark fill so it reads on white photos
         if (showCheckBadge) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(6.dp)
-                    .size(22.dp)
+                    .size(24.dp)
+                    .border(1.dp, Color.Black.copy(alpha = 0.34f), CircleShape)
+                    .padding(1.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.25f))
-                    .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape),
+                    .background(Color.Black.copy(alpha = 0.30f))
+                    .border(1.8.dp, Color.White.copy(alpha = 0.96f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (checkScale > 0.01f) {

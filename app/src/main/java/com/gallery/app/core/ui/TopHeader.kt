@@ -88,6 +88,7 @@ fun TimelineTopHeader(
     themeMode: ThemeMode,
     selectionMode: Boolean,
     selectedCount: Int,
+    allSelected: Boolean = false,
     showTimelineControls: Boolean = true,
     onToggleLayout: () -> Unit,
     onSelectSortField: (MediaSortField) -> Unit,
@@ -167,7 +168,7 @@ fun TimelineTopHeader(
                                     indication = null,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSelectAll()
+                                        if (allSelected) onClearSelection() else onSelectAll()
                                     },
                                 )
                                 .padding(horizontal = 14.dp),
@@ -175,13 +176,13 @@ fun TimelineTopHeader(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
-                                imageVector = GalleryIcons.SelectAll,
-                                contentDescription = "Select all",
+                                imageVector = if (allSelected) GalleryIcons.Close else GalleryIcons.SelectAll,
+                                contentDescription = if (allSelected) "Deselect all" else "Select all",
                                 tint = glassSurface.textColor,
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "Select all",
+                                text = if (allSelected) "Deselect all" else "Select all",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = glassSurface.textColor,

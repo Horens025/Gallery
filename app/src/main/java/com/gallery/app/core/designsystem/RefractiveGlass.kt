@@ -159,21 +159,21 @@ fun RefractiveGlassSurface(
     val canSampleBackdrop = !reduceTrans && backdrop.layer != null && sizePx.first > 1f && sizePx.second > 1f
     val throttleFactor = if (backdrop.isFastScrolling) 0.35f else 1f
 
-    // Connect "clear to tinted" slider: clear = lighter tint & stronger refraction, tinted = richer frosted tint
+    // Connect "clear to tinted" slider: stronger dark tint & blur so background text never competes with labels
     val tintAlpha = if (reduceTrans) {
         0.96f
     } else {
-        val minA = if (isDark) 0.30f else 0.36f
-        val maxA = if (isDark) 0.84f else 0.86f
+        val minA = if (isDark) 0.58f else 0.52f
+        val maxA = if (isDark) 0.90f else 0.90f
         minA + (maxA - minA) * settings.tintAmount
     }
     val tintColor = if (isDark) {
-        Color(0xFF14161C).copy(alpha = tintAlpha)
+        Color(0xFF101218).copy(alpha = tintAlpha)
     } else {
         Color(0xFFF9FAFC).copy(alpha = tintAlpha)
     }
 
-    val blurPx = with(density) { (7.5.dp * throttleFactor * (0.65f + 0.55f * settings.tintAmount)).toPx() }
+    val blurPx = with(density) { (12.dp * throttleFactor * (0.75f + 0.45f * settings.tintAmount)).toPx() }
     val refractPx = with(density) { (16.dp * throttleFactor * (1.15f - 0.55f * settings.tintAmount)).toPx() }
     val dispersionPx = with(density) { (2.2.dp * throttleFactor).toPx() }
     val cornerPx = with(density) { cornerRadius.toPx() }
