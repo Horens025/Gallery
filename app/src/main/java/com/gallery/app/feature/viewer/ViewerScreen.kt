@@ -50,6 +50,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
@@ -80,10 +82,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.exifinterface.media.ExifInterface
 import coil3.SingletonImageLoader
@@ -103,9 +107,11 @@ import coil3.size.Size
 import com.gallery.app.core.designsystem.CapsuleSquircle
 import com.gallery.app.core.designsystem.GalleryPalette
 import com.gallery.app.core.designsystem.GlassMaterial
+import com.gallery.app.core.designsystem.LocalRustGlassSettings
+import com.gallery.app.core.designsystem.LocalSurface
+import com.gallery.app.core.designsystem.RustGlassSurface
 import com.gallery.app.core.designsystem.rustGlass
 import com.gallery.app.core.designsystem.squircle
-import com.gallery.app.core.designsystem.viewerGlass
 import com.gallery.app.core.icons.GalleryIcons
 import com.gallery.app.core.motion.GallerySprings
 import com.gallery.app.core.motion.LocalReducedMotion
@@ -411,7 +417,57 @@ fun ViewerScreen(
             }
         }
 
-        // Liquid-glass top chrome bar
+        // Soft top gradient so status bar icons & header stay readable over bright photos
+        AnimatedVisibility(
+            visible = chromeVisible && chromeReady && !isDismissing,
+            enter = fadeIn(GallerySprings.standard()),
+            exit = fadeOut(GallerySprings.standard()),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(132.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.62f),
+                                Color.Black.copy(alpha = 0.24f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
+            )
+        }
+
+        // Soft bottom gradient behind floating bar
+        AnimatedVisibility(
+            visible = chromeVisible && chromeReady && !isDismissing,
+            enter = fadeIn(GallerySprings.standard()),
+            exit = fadeOut(GallerySprings.standard()),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(148.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.28f),
+                                Color.Black.copy(alpha = 0.68f),
+                            ),
+                        ),
+                    ),
+            )
+        }
+
+        // Liquid-glass top chrome bar (Back & Info match 44dp three-dot button size)
         AnimatedVisibility(
             visible = chromeVisible && chromeReady && !isDismissing,
             enter = fadeIn(GallerySprings.standard()),
@@ -420,61 +476,64 @@ fun ViewerScreen(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
+            val viewerGlassSurface = RustGlassSurface.glass(1f)
+            CompositionLocalProvider(LocalSurface provides viewerGlassSurface) {
                 Row(
-                    modifier = Modifier
-                        .height(46.dp)
-                        .viewerGlass(CircleShape)
-                        .padding(horizontal = 6.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    ViewerGlassIconButton(
-                        icon = GalleryIcons.ArrowBack,
-                        contentDescription = "Back",
-                        onClick = { triggerDismiss() },
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Column(modifier = Modifier.padding(end = 12.dp)) {
-                        Text(
-                            text = currentItem.bucketName,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    Row(
+                        modifier = Modifier
+                            .height(44.dp)
+                            .rustGlass(CapsuleSquircle, material = GlassMaterial.REGULAR, isDark = true)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ViewerGlassIconButton(
+                            icon = GalleryIcons.ArrowBack,
+                            contentDescription = "Back",
+                            onClick = { triggerDismiss() },
                         )
-                        Text(
-                            text = remember(currentItem.effectiveDateMs) {
-                                DateFormat.format("MMM d, yyyy  •  h:mm a", Date(currentItem.effectiveDateMs)).toString()
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.72f),
-                            maxLines = 1,
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Column(modifier = Modifier.padding(end = 12.dp)) {
+                            Text(
+                                text = currentItem.bucketName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = remember(currentItem.effectiveDateMs) {
+                                    DateFormat.format("MMM d, yyyy  •  h:mm a", Date(currentItem.effectiveDateMs)).toString()
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.72f),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .rustGlass(CircleShape, material = GlassMaterial.REGULAR, isDark = true),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ViewerGlassIconButton(
+                            icon = GalleryIcons.Info,
+                            contentDescription = "Details",
+                            onClick = { showDetails = true },
                         )
                     }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .viewerGlass(CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ViewerGlassIconButton(
-                        icon = GalleryIcons.Info,
-                        contentDescription = "Details",
-                        onClick = { showDetails = true },
-                    )
                 }
             }
         }
 
-        // Liquid-glass bottom floating action capsule
+        // Liquid-glass bottom floating bar matching FloatingDock (62dp, CapsuleSquircle, icons above labels)
         AnimatedVisibility(
             visible = chromeVisible && chromeReady && !isDismissing,
             enter = fadeIn(GallerySprings.standard()),
@@ -482,52 +541,66 @@ fun ViewerScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 18.dp),
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .height(58.dp)
-                    .viewerGlass(CircleShape, elevation = 16.dp)
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ViewerActionButton(
-                    icon = if (currentItem.isFavorite) GalleryIcons.FavoriteFilled else GalleryIcons.FavoriteBorder,
-                    label = if (currentItem.isFavorite) "Saved" else "Favorite",
-                    tint = if (currentItem.isFavorite) GalleryPalette.DarkAccent else Color.White,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onToggleFavorite(currentItem)
-                    },
-                )
-                if (!currentItem.isVideo) {
+            val viewerGlassSurface = RustGlassSurface.glass(1f)
+            val accent = LocalRustGlassSettings.current.accent
+            CompositionLocalProvider(LocalSurface provides viewerGlassSurface) {
+                Row(
+                    modifier = Modifier
+                        .width(if (currentItem.isVideo) 220.dp else 264.dp)
+                        .height(62.dp)
+                        .rustGlass(
+                            shape = CapsuleSquircle,
+                            material = GlassMaterial.REGULAR,
+                            isDark = true,
+                            elevationOverride = 16.dp,
+                        )
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     ViewerActionButton(
-                        icon = GalleryIcons.Edit,
-                        label = "Edit",
+                        icon = if (currentItem.isFavorite) GalleryIcons.FavoriteFilled else GalleryIcons.FavoriteBorder,
+                        label = "Favourite",
+                        tint = if (currentItem.isFavorite) accent else Color.White,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onEdit(currentItem)
+                            onToggleFavorite(currentItem)
                         },
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!currentItem.isVideo) {
+                        ViewerActionButton(
+                            icon = GalleryIcons.Edit,
+                            label = "Edit",
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onEdit(currentItem)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    ViewerActionButton(
+                        icon = GalleryIcons.Share,
+                        label = "Share",
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onShare(currentItem)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    ViewerActionButton(
+                        icon = GalleryIcons.Delete,
+                        label = "Delete",
+                        tint = Color(0xFFFF453A),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onDelete(currentItem)
+                        },
+                        modifier = Modifier.weight(1f),
                     )
                 }
-                ViewerActionButton(
-                    icon = GalleryIcons.Share,
-                    label = "Share",
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onShare(currentItem)
-                    },
-                )
-                ViewerActionButton(
-                    icon = GalleryIcons.Delete,
-                    label = "Trash",
-                    tint = Color(0xFFFF8A8A),
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onDelete(currentItem)
-                    },
-                )
             }
         }
     }
@@ -748,7 +821,7 @@ private fun VideoViewerPage(
             Box(
                 modifier = Modifier
                     .size(64.dp)
-                    .viewerGlass(CircleShape, amberTinted = true),
+                    .rustGlass(CircleShape, material = GlassMaterial.REGULAR, isDark = true, tintOverride = LocalRustGlassSettings.current.accent),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -844,7 +917,7 @@ private fun VideoViewerPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
-                    .viewerGlass(CircleShape)
+                    .rustGlass(CapsuleSquircle, material = GlassMaterial.REGULAR, isDark = true)
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -907,7 +980,7 @@ private fun ViewerGlassIconButton(
     val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
-            .size(38.dp)
+            .size(44.dp)
             .clip(CircleShape)
             .galleryScaleFeedback(interactionSource = interactionSource, pressedScale = 0.94f)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
@@ -923,20 +996,29 @@ private fun ViewerActionButton(
     label: String,
     onClick: () -> Unit,
     tint: Color = Color.White,
+    modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    Row(
-        modifier = Modifier
-            .height(42.dp)
-            .clip(CircleShape)
+    Column(
+        modifier = modifier
+            .height(54.dp)
+            .clip(CapsuleSquircle)
             .galleryScaleFeedback(interactionSource = interactionSource, pressedScale = 0.94f)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
-        Spacer(modifier = Modifier.width(5.dp))
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 1)
+        Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

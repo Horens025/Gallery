@@ -161,7 +161,7 @@ fun SearchScreen(
             // Segmented quick filter control
             Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 RustGlassSegmented(
-                    labels = listOf("All", "Photos", "Videos", "Favs"),
+                    labels = listOf("All", "Photos", "Videos", "Favourites"),
                     selectedIndex = when (activeChip) {
                         SearchFilterChip.ALL -> 0
                         SearchFilterChip.PHOTOS -> 1

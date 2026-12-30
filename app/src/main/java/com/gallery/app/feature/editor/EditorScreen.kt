@@ -94,9 +94,11 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import coil3.size.Size as CoilSize
 import com.gallery.app.core.designsystem.GalleryPalette
+import com.gallery.app.core.designsystem.GlassMaterial
 import com.gallery.app.core.designsystem.LocalSurface
 import com.gallery.app.core.designsystem.RustGlassSurface
-import com.gallery.app.core.designsystem.viewerGlass
+import com.gallery.app.core.designsystem.rustGlass
+import com.gallery.app.core.designsystem.squircle
 import com.gallery.app.core.icons.GalleryIcons
 import com.gallery.app.core.motion.GallerySprings
 import com.gallery.app.core.motion.LocalReducedMotion
@@ -216,7 +218,7 @@ fun EditorScreen(
             Row(
                 modifier = Modifier
                     .height(44.dp)
-                    .viewerGlass(CircleShape)
+                    .rustGlass(CircleShape, material = GlassMaterial.REGULAR, isDark = true)
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -453,7 +455,7 @@ fun EditorScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 8.dp)
-                        .viewerGlass(CircleShape)
+                        .rustGlass(CircleShape, material = GlassMaterial.REGULAR, isDark = true)
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                 ) {
                     Text("Original", style = MaterialTheme.typography.labelMedium, color = Color.White)
@@ -479,11 +481,11 @@ fun EditorScreen(
                 .padding(horizontal = 10.dp)
                 .navigationBarsPadding()
                 .padding(bottom = 6.dp)
-                .viewerGlass(RoundedCornerShape(22.dp))
+                .rustGlass(squircle(22.dp), material = GlassMaterial.REGULAR, isDark = true)
                 .border(
                     width = 0.8.dp,
                     color = Color.White.copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = squircle(22.dp),
                 )
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
